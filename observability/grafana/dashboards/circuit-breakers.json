@@ -1,0 +1,283 @@
+{
+  "id": null,
+  "title": "Circuit Breaker Monitoring",
+  "tags": [
+    "circuit-breaker",
+    "resilience",
+    "microservices"
+  ],
+  "timezone": "browser",
+  "panels": [
+    {
+      "id": 1,
+      "title": "Circuit Breaker Health Overview",
+      "type": "stat",
+      "targets": [
+        {
+          "expr": "sum by (service) (circuit_breaker_state{state=\"closed\"})",
+          "legendFormat": "Healthy",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "vpa-prometheus"
+          }
+        },
+        {
+          "expr": "sum by (service) (circuit_breaker_state{state=\"half_open\"})",
+          "legendFormat": "Testing Recovery",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "vpa-prometheus"
+          }
+        },
+        {
+          "expr": "sum by (service) (circuit_breaker_state{state=\"open\"})",
+          "legendFormat": "Unhealthy",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "vpa-prometheus"
+          }
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "displayMode": "lcd",
+            "orientation": "auto"
+          }
+        }
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 0
+      }
+    },
+    {
+      "id": 2,
+      "title": "Request Rate by Service",
+      "type": "graph",
+      "targets": [
+        {
+          "expr": "sum by (service, target_service) (rate(circuit_breaker_requests_total[5m]))",
+          "legendFormat": "{{service}} -> {{target_service}}",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "vpa-prometheus"
+          }
+        }
+      ],
+      "yAxes": [
+        {
+          "label": "Requests/sec",
+          "min": 0
+        }
+      ],
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 0
+      }
+    },
+    {
+      "id": 3,
+      "title": "Circuit Breaker States",
+      "type": "heatmap",
+      "targets": [
+        {
+          "expr": "circuit_breaker_state",
+          "legendFormat": "{{service}} -> {{target_service}}",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "vpa-prometheus"
+          }
+        }
+      ],
+      "gridPos": {
+        "h": 9,
+        "w": 24,
+        "x": 0,
+        "y": 8
+      }
+    },
+    {
+      "id": 4,
+      "title": "Failure Rate by Service",
+      "type": "graph",
+      "targets": [
+        {
+          "expr": "sum by (service, target_service) (rate(circuit_breaker_failures_total[5m])) / sum by (service, target_service) (rate(circuit_breaker_requests_total[5m]))",
+          "legendFormat": "{{service}} -> {{target_service}}",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "vpa-prometheus"
+          }
+        }
+      ],
+      "yAxes": [
+        {
+          "label": "Failure Rate",
+          "min": 0,
+          "max": 1,
+          "unit": "percentunit"
+        }
+      ],
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 17
+      }
+    },
+    {
+      "id": 5,
+      "title": "Response Time Percentiles",
+      "type": "graph",
+      "targets": [
+        {
+          "expr": "histogram_quantile(0.50, sum by (service, target_service, le) (rate(circuit_breaker_response_time_seconds_bucket[5m])))",
+          "legendFormat": "50th percentile - {{service}} -> {{target_service}}",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "vpa-prometheus"
+          }
+        },
+        {
+          "expr": "histogram_quantile(0.95, sum by (service, target_service, le) (rate(circuit_breaker_response_time_seconds_bucket[5m])))",
+          "legendFormat": "95th percentile - {{service}} -> {{target_service}}",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "vpa-prometheus"
+          }
+        },
+        {
+          "expr": "histogram_quantile(0.99, sum by (service, target_service, le) (rate(circuit_breaker_response_time_seconds_bucket[5m])))",
+          "legendFormat": "99th percentile - {{service}} -> {{target_service}}",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "vpa-prometheus"
+          }
+        }
+      ],
+      "yAxes": [
+        {
+          "label": "Response Time",
+          "min": 0,
+          "unit": "s"
+        }
+      ],
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 17
+      }
+    },
+    {
+      "id": 6,
+      "title": "Failure Count by Service",
+      "type": "graph",
+      "targets": [
+        {
+          "expr": "sum by (service, target_service) (circuit_breaker_failure_count)",
+          "legendFormat": "{{service}} -> {{target_service}}",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "vpa-prometheus"
+          }
+        }
+      ],
+      "yAxes": [
+        {
+          "label": "Failure Count",
+          "min": 0
+        }
+      ],
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 25
+      }
+    },
+    {
+      "id": 7,
+      "title": "Recovery Time Remaining",
+      "type": "graph",
+      "targets": [
+        {
+          "expr": "sum by (service, target_service) (circuit_breaker_recovery_time_seconds)",
+          "legendFormat": "{{service}} -> {{target_service}}",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "vpa-prometheus"
+          }
+        }
+      ],
+      "yAxes": [
+        {
+          "label": "Recovery Time",
+          "min": 0,
+          "unit": "s"
+        }
+      ],
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 25
+      }
+    },
+    {
+      "id": 8,
+      "title": "Alert Status",
+      "type": "table",
+      "targets": [
+        {
+          "expr": "ALERTS{alertname=~\"CircuitBreaker.*\"}",
+          "format": "table",
+          "instant": true,
+          "datasource": {
+            "type": "prometheus",
+            "uid": "vpa-prometheus"
+          }
+        }
+      ],
+      "gridPos": {
+        "h": 8,
+        "w": 24,
+        "x": 0,
+        "y": 33
+      }
+    }
+  ],
+  "time": {
+    "from": "now-1h",
+    "to": "now"
+  },
+  "timepicker": {},
+  "refresh": "30s",
+  "schemaVersion": 27,
+  "version": 1,
+  "links": [
+    {
+      "title": "Service Dependencies",
+      "url": "/d/service-dependencies",
+      "type": "dashboards"
+    },
+    {
+      "title": "Microservice Health",
+      "url": "/d/microservice-health",
+      "type": "dashboards"
+    }
+  ],
+  "uid": "vpa-circuit-breakers",
+  "datasource": {
+    "type": "prometheus",
+    "uid": "vpa-prometheus"
+  }
+}

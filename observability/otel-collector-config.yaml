@@ -1,0 +1,47 @@
+# OpenTelemetry Collector — the ingest point for Service Performance Monitoring.
+# Services send OTLP here; the spanmetrics connector derives RED metrics (request
+# rate, errors, duration) from the spans. Traces are forwarded to Jaeger; metrics
+# are exposed for Prometheus to scrape, which Jaeger's "Monitor" tab reads.
+receivers:
+  otlp:
+    protocols:
+      grpc:
+        endpoint: 0.0.0.0:4317
+      http:
+        endpoint: 0.0.0.0:4318
+
+connectors:
+  # Generates calls_total + duration histograms per service/operation/span.kind.
+  spanmetrics:
+    histogram:
+      unit: ms
+      explicit:
+        buckets: [2ms, 5ms, 10ms, 25ms, 50ms, 100ms, 250ms, 500ms, 1s, 2s, 5s]
+    dimensions:
+      - name: http.method
+      - name: http.route
+    exemplars:
+      enabled: true
+
+exporters:
+  # Traces → Jaeger's OTLP receiver (internal network, no TLS).
+  otlp/jaeger:
+    endpoint: jaeger:4317
+    tls:
+      insecure: true
+  # Metrics → a Prometheus endpoint the prometheus service scrapes. Resource
+  # attributes (service.name) become labels so Jaeger can group by service.
+  prometheus:
+    endpoint: 0.0.0.0:8889
+    resource_to_telemetry_conversion:
+      enabled: true
+    enable_open_metrics: true
+
+service:
+  pipelines:
+    traces:
+      receivers: [otlp]
+      exporters: [spanmetrics, otlp/jaeger]
+    metrics/spanmetrics:
+      receivers: [spanmetrics]
+      exporters: [prometheus]

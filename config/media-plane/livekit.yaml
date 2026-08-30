@@ -1,0 +1,19 @@
+port: 7880
+bind_addresses:
+  - "0.0.0.0"
+rtc:
+  tcp_port: 7881
+  port_range_start: 50000
+  port_range_end: 50100
+  use_external_ip: false
+redis:
+  address: 127.0.0.1:6379
+keys:
+  devkey: secret
+# No webhook target configured: the control plane's `media` role (which is
+# what would receive it, at /media/webhooks/room/) isn't running in this
+# dev setup. Recording doesn't need it — `finish_recording` polls egress
+# directly instead — and a webhook URL nothing answers just means five
+# retries and a 15s send-duration warning logged for every room event, for
+# no benefit. Point this at the media role's real address if it's ever
+# actually brought up alongside this.

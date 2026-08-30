@@ -1,0 +1,69 @@
+# Jaeger v2 (OTel-Collector-based) — single binary that receives OTLP, stores
+# traces in memory, derives RED span metrics (spanmetrics connector), exposes them
+# for Prometheus, and serves the UI incl. the Monitor tab (reading from Prometheus).
+#
+# Chosen because the standalone otel-collector image will not exec on this host,
+# whereas the Jaeger image does — and Jaeger v2 has spanmetrics built in.
+service:
+  extensions: [jaeger_storage, jaeger_query, healthcheckv2]
+  pipelines:
+    traces:
+      receivers: [otlp]
+      processors: [batch]
+      exporters: [jaeger_storage_exporter, spanmetrics]
+    metrics/spanmetrics:
+      receivers: [spanmetrics]
+      exporters: [prometheus]
+  telemetry:
+    logs:
+      level: info
+
+extensions:
+  healthcheckv2:
+    use_v2: true
+    http:
+
+  jaeger_query:
+    storage:
+      traces: trace_store
+      metrics: metric_store
+
+  jaeger_storage:
+    backends:
+      trace_store:
+        memory:
+          max_traces: 50000
+    metric_backends:
+      metric_store:
+        prometheus:
+          endpoint: http://prometheus:9090
+          normalize_calls: true
+          normalize_duration: true
+
+connectors:
+  spanmetrics:
+    histogram:
+      unit: ms
+      explicit:
+        buckets: [2ms, 5ms, 10ms, 25ms, 50ms, 100ms, 250ms, 500ms, 1s, 2s, 5s]
+
+receivers:
+  otlp:
+    protocols:
+      grpc:
+        endpoint: 0.0.0.0:4317
+      http:
+        endpoint: 0.0.0.0:4318
+
+processors:
+  batch:
+
+exporters:
+  jaeger_storage_exporter:
+    trace_storage: trace_store
+  prometheus:
+    endpoint: 0.0.0.0:8889
+    resource_to_telemetry_conversion:
+      enabled: true
+    enable_open_metrics: true
+    add_metric_suffixes: false

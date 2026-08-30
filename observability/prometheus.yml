@@ -1,0 +1,10 @@
+# Prometheus for Jaeger Service Performance Monitoring — scrapes the span metrics
+# the OTel Collector derives. Jaeger's "Monitor" tab queries this Prometheus.
+global:
+  scrape_interval: 15s
+  evaluation_interval: 15s
+
+scrape_configs:
+  - job_name: jaeger-spanmetrics
+    static_configs:
+      - targets: ["jaeger:8889"]

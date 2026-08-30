@@ -1,0 +1,94 @@
+# Staff API, admin, device API.
+ncg.localhost {
+    reverse_proxy localhost:8000
+}
+
+# LiveKit webhooks and room events — ASGI role.
+media.ncg.localhost {
+    reverse_proxy localhost:8004
+}
+
+# Phase 2: a state data centre terminates device mTLS here and forwards the
+# verified fingerprint. Present in dev so the header contract is exercised from
+# the start rather than discovered during the migration.
+edge.ncg.localhost {
+    reverse_proxy localhost:8005 {
+        header_up X-Client-Cert-Fingerprint {tls_client_certificate_sha256}
+    }
+}
+
+# ---------------------------------------------------------------- frontends
+# Three separate bundles, because the constraints are not comparable. Bundling
+# them would mean shipping the hierarchy browser to 1.5M classroom devices.
+
+# Staff console — coordinators, principals, state staff.
+fe.ncg.localhost {
+    handle /api/* {
+        reverse_proxy localhost:8000
+    }
+    handle {
+        root * ../ncg-fe/apps/staff/dist
+        try_files {path} /index.html
+        file_server
+    }
+}
+
+# Teacher console — composites locally and publishes one track.
+teacher.ncg.localhost {
+    handle /api/* {
+        reverse_proxy localhost:8000
+    }
+    handle {
+        root * ../ncg-fe/apps/teacher/dist
+        try_files {path} /index.html
+        file_server
+    }
+}
+
+# Classroom device — kiosk. Served here in development only; in production it
+# is installed on the device by the supplier.
+device.ncg.localhost {
+    handle /api/* {
+        reverse_proxy localhost:8000
+    }
+    handle {
+        root * ../ncg-fe/apps/device/dist
+        try_files {path} /index.html
+        file_server
+    }
+}
+
+# ------------------------------------------------- cross-machine dev testing
+# A second laptop reaching this one over the LAN, hosts file pointed at this
+# machine's real IP. Proxies straight to the live Vite dev servers — not
+# dist/ — so this is live-reloading dev, not a build.
+#
+# HTTPS, deliberately, with Caddy's own internal CA rather than plain HTTP:
+# getUserMedia (camera/mic — the whole teacher console and the device app's
+# stage join) only runs in a secure context, and a browser does not count
+# plain http://teacher.ncg.io as one. `tls internal` is what forces Caddy's
+# local self-signed CA here instead of it trying real ACME against a name
+# that looks public but isn't reachable from the internet. The second
+# laptop's browser will show a self-signed-certificate warning the first
+# time it visits each host — click through it (or install Caddy's root CA,
+# `docker exec ncg-caddy cat /data/caddy/pki/authorities/local/root.crt`, to
+# stop seeing it) — after which camera/mic permission prompts work normally.
+api.ncg.io {
+    tls internal
+    reverse_proxy localhost:8000
+}
+
+control.ncg.io {
+    tls internal
+    reverse_proxy localhost:5173
+}
+
+teacher.ncg.io {
+    tls internal
+    reverse_proxy localhost:5174
+}
+
+device.ncg.io {
+    tls internal
+    reverse_proxy localhost:5175
+}

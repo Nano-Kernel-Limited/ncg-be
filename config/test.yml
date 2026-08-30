@@ -1,0 +1,21 @@
+global:
+  infrastructure:
+    db_host: 127.0.0.1
+    redis_host: 127.0.0.1
+    redis_port: 56379
+ncg:
+  redis_db: 0
+  cache_disabled: false
+  # No second connection in tests: a replica cannot see an uncommitted transaction.
+  replica_alias: default
+  database: {ENGINE: django.db.backends.postgresql, NAME: ncg, USER: ncg, PASSWORD: devpass, PORT: 55432}
+  replica_database: {ENGINE: django.db.backends.postgresql, NAME: ncg, USER: ncg, PASSWORD: devpass, PORT: 55432}
+  telemetry_database: {ENGINE: django.db.backends.postgresql, NAME: ncg_telemetry, USER: ncg, PASSWORD: devpass, PORT: 55432}
+  jwt: {secret: dev-only-jwt-secret-at-least-32-bytes}
+
+  object_storage:
+    backend: filesystem
+    root: /tmp/ncg-stills-test
+    buckets:
+      national: ncg-stills-national
+      state: ncg-stills-state

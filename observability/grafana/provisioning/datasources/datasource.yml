@@ -1,0 +1,10 @@
+apiVersion: 1
+
+datasources:
+  - name: Prometheus
+    type: prometheus
+    uid: vpa-prometheus          # dashboards reference this uid
+    access: proxy
+    url: http://prometheus-metrics:9090   # in-network name (host port is 9091)
+    isDefault: true
+    editable: true

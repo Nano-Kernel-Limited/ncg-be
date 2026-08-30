@@ -1,0 +1,81 @@
+global:
+  infrastructure:
+    db_host: 127.0.0.1
+    redis_host: 127.0.0.1
+    redis_port: 6379
+  allowed_hosts: ["*"]
+  csrf_trusted_origins:
+    - 'https://api.ncg.io'
+  cors_allowed_origins:
+    - https://control.ncg.io
+    - https://teacher.ncg.io
+    - https://device.ncg.io
+
+ncg:
+  redis_db: 0
+  cache_disabled: false
+  # A single-node dev box has no replica. Production sets this to `replica`.
+  replica_alias: default
+
+  database:
+    ENGINE: django.db.backends.postgresql
+    NAME: ncg
+    USER: ncg
+    PASSWORD: ${POSTGRES_PASSWORD}
+    PORT: 5432
+
+  # Co-located in Phase 1. Every dashboard read is routed here from day one so
+  # that moving it to a state data centre is a config change, not a hunt for
+  # queries that were quietly on the primary.
+  replica_database:
+    ENGINE: django.db.backends.postgresql
+    NAME: ncg
+    USER: ncg_readonly
+    PASSWORD: ${POSTGRES_PASSWORD}
+    PORT: 5432
+
+  telemetry_database:
+    ENGINE: django.db.backends.postgresql
+    NAME: ncg_telemetry
+    USER: ncg
+    PASSWORD: ${POSTGRES_PASSWORD}
+    PORT: 5432
+
+  clickhouse:
+    host: 127.0.0.1
+    port: 8123
+    database: ncg
+
+  jwt:
+    secret: ${JWT_SECRET}
+    algorithm: HS256
+    expiration_hours: 12
+
+  media_plane:
+    # This machine's real LAN IP, not 127.0.0.1 — these URLs are handed to
+    # the BROWSER in a token response and dialled from there. A laptop on
+    # the network can't resolve this host's own loopback address; it needs
+    # the address it can actually reach this host at (LiveKit itself already
+    # binds 0.0.0.0, so nothing about the server side changes).
+    livekit_ingest_url: ws://10.1.10.25:7880
+    livekit_stage_url: ws://10.1.10.25:7880
+    livekit_api_key: ${LIVEKIT_API_KEY}
+    livekit_api_secret: ${LIVEKIT_API_SECRET}
+
+  object_storage:
+    backend: minio
+    root: /tmp/ncg-stills
+    endpoint_url: http://10.1.10.25:9000
+    access_key_id: minioadmin
+    secret_access_key: ${MINIO_ROOT_PASSWORD}
+    use_ssl: false
+    buckets:
+      national: ncg-stills-national
+      state: ncg-stills-state
+
+  # OPEN — blocking. With no geographic containment, retention length is the
+  # PRIMARY privacy control rather than one of several. 30 is a placeholder
+  # pending the DPIA; it is not a recommendation.
+  capture_retention_days: 30
+  capture_nonce_ttl_seconds: 120
+  default_storage_region: national

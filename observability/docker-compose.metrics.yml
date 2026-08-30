@@ -1,0 +1,92 @@
+# Metrics stack — container + host + application metrics, kept SEPARATE from the
+# app stack and from the Jaeger tracing stack (own Prometheus name/port so all
+# three can run at once).
+#
+# Fills the gap the stack was blind to: per-container CPU/throttling, memory/OOM,
+# network and filesystem (cAdvisor); host load/disk (node-exporter); plus each
+# service's own /metrics/ (circuit breakers). Grafana visualises it.
+#
+# Run STANDALONE from THIS directory, after the app stack is up:
+#   docker compose up -d                                          # (repo root — app services)
+#   cd observability && docker compose -f docker-compose.metrics.yml up -d
+#
+# Attaches to the app's `microservice-network` (external), so Prometheus scrapes
+# services by name (management:8000/metrics/ …).
+#   Grafana:            http://localhost:3000  (admin / $GRAFANA_PASSWORD, default "admin")
+#   Prometheus (metrics): http://localhost:9091
+#   cAdvisor UI:        http://localhost:8080
+#
+# Paths are relative to this file's directory; :z relabels mounts for SELinux.
+
+services:
+  cadvisor:
+    image: gcr.io/cadvisor/cadvisor:v0.49.1
+    restart: unless-stopped
+    privileged: true            # needs host cgroup/proc access for container stats
+    devices:
+      - /dev/kmsg
+    volumes:
+      - /:/rootfs:ro
+      - /var/run:/var/run:ro
+      - /sys:/sys:ro
+      - /var/lib/docker/:/var/lib/docker:ro
+      - /dev/disk/:/dev/disk:ro
+    ports:
+      - "8081:8080"
+    networks:
+      - microservice-network
+
+  node-exporter:
+    image: prom/node-exporter:v1.8.2
+    restart: unless-stopped
+    command:
+      - --path.rootfs=/host
+    pid: host
+    volumes:
+      - /:/host:ro,rslave
+    ports:
+      - "9100:9100"
+    networks:
+      - microservice-network
+
+  prometheus-metrics:
+    image: prom/prometheus:v2.55.0
+    restart: unless-stopped
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.retention.time=30d
+    volumes:
+      - ./prometheus.metrics.yml:/etc/prometheus/prometheus.yml:ro,z
+      - ./alerting_rules.yml:/etc/prometheus/alerting_rules.yml:ro,z
+      - prometheus_metrics_data:/prometheus
+    ports:
+      - "9091:9090"             # 9091 avoids clashing with the Jaeger Prometheus (9090)
+    networks:
+      - microservice-network
+
+  grafana:
+    image: grafana/grafana:11.3.0
+    restart: unless-stopped
+    environment:
+      - GF_SECURITY_ADMIN_USER=admin
+      - GF_SECURITY_ADMIN_PASSWORD=${GRAFANA_PASSWORD:-admin}
+      - GF_USERS_ALLOW_SIGN_UP=false
+    volumes:
+      - ./grafana/provisioning:/etc/grafana/provisioning:ro,z
+      - ./grafana/dashboards:/var/lib/grafana/dashboards:ro,z
+      - grafana_data:/var/lib/grafana
+    ports:
+      - "3030:3000"
+    depends_on:
+      - prometheus-metrics
+    networks:
+      - microservice-network
+
+networks:
+  microservice-network:
+    external: true
+    name: microservice-network
+
+volumes:
+  prometheus_metrics_data:
+  grafana_data:

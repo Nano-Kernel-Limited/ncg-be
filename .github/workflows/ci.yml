@@ -1,0 +1,51 @@
+name: ci
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: ncg
+          POSTGRES_PASSWORD: devpass
+          POSTGRES_DB: ncg
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd pg_isready --health-interval 10s
+          --health-timeout 5s --health-retries 5
+      redis:
+        image: redis:7
+        ports: ["6379:6379"]
+
+    env:
+      environment: test
+      POSTGRES_PASSWORD: devpass
+      JWT_SECRET: ci-secret
+
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - run: pip install -r requirements.txt -r requirements-dev.txt
+
+      - name: Django checks
+        run: python manage.py check
+
+      # A migration that was never generated is a migration that fails in prod.
+      - name: No missing migrations
+        run: python manage.py makemigrations --check --dry-run
+
+      # The module boundaries. This job is what a service split would have cost
+      # in network hops.
+      - name: Module boundaries
+        run: lint-imports
+
+      - name: Tests
+        run: python manage.py test tests

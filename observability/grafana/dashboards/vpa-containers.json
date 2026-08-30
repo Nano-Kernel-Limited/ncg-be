@@ -1,0 +1,118 @@
+{
+  "uid": "vpa-containers",
+  "title": "VPA — Containers & Host",
+  "tags": ["vpa", "cadvisor", "node-exporter", "resources"],
+  "timezone": "browser",
+  "schemaVersion": 39,
+  "version": 1,
+  "refresh": "30s",
+  "time": { "from": "now-1h", "to": "now" },
+  "templating": { "list": [] },
+  "panels": [
+    {
+      "id": 1,
+      "type": "stat",
+      "title": "Host CPU busy",
+      "gridPos": { "h": 4, "w": 6, "x": 0, "y": 0 },
+      "datasource": { "type": "prometheus", "uid": "vpa-prometheus" },
+      "fieldConfig": { "defaults": { "unit": "percentunit", "min": 0, "max": 1,
+        "thresholds": { "mode": "absolute", "steps": [
+          { "color": "green", "value": null }, { "color": "yellow", "value": 0.7 },
+          { "color": "red", "value": 0.9 } ] } }, "overrides": [] },
+      "targets": [ { "refId": "A",
+        "expr": "1 - avg(rate(node_cpu_seconds_total{mode=\"idle\"}[5m]))" } ]
+    },
+    {
+      "id": 2,
+      "type": "stat",
+      "title": "Host memory used",
+      "gridPos": { "h": 4, "w": 6, "x": 6, "y": 0 },
+      "datasource": { "type": "prometheus", "uid": "vpa-prometheus" },
+      "fieldConfig": { "defaults": { "unit": "percentunit", "min": 0, "max": 1,
+        "thresholds": { "mode": "absolute", "steps": [
+          { "color": "green", "value": null }, { "color": "yellow", "value": 0.8 },
+          { "color": "red", "value": 0.92 } ] } }, "overrides": [] },
+      "targets": [ { "refId": "A",
+        "expr": "1 - (node_memory_MemAvailable_bytes / node_memory_MemTotal_bytes)" } ]
+    },
+    {
+      "id": 3,
+      "type": "stat",
+      "title": "Host disk used",
+      "gridPos": { "h": 4, "w": 6, "x": 12, "y": 0 },
+      "datasource": { "type": "prometheus", "uid": "vpa-prometheus" },
+      "fieldConfig": { "defaults": { "unit": "percentunit", "min": 0, "max": 1,
+        "thresholds": { "mode": "absolute", "steps": [
+          { "color": "green", "value": null }, { "color": "yellow", "value": 0.8 },
+          { "color": "red", "value": 0.9 } ] } }, "overrides": [] },
+      "targets": [ { "refId": "A",
+        "expr": "1 - (sum(node_filesystem_avail_bytes{fstype!~\"tmpfs|overlay|squashfs\"}) / sum(node_filesystem_size_bytes{fstype!~\"tmpfs|overlay|squashfs\"}))" } ]
+    },
+    {
+      "id": 4,
+      "type": "stat",
+      "title": "Running containers",
+      "gridPos": { "h": 4, "w": 6, "x": 18, "y": 0 },
+      "datasource": { "type": "prometheus", "uid": "vpa-prometheus" },
+      "fieldConfig": { "defaults": { "unit": "short",
+        "thresholds": { "mode": "absolute", "steps": [ { "color": "green", "value": null } ] } }, "overrides": [] },
+      "targets": [ { "refId": "A", "expr": "count(count by (name) (container_last_seen{name=~\".+\"}))" } ]
+    },
+    {
+      "id": 5,
+      "type": "timeseries",
+      "title": "Container CPU (cores)",
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 4 },
+      "datasource": { "type": "prometheus", "uid": "vpa-prometheus" },
+      "fieldConfig": { "defaults": { "unit": "short",
+        "custom": { "drawStyle": "line", "fillOpacity": 8, "showPoints": "never" } }, "overrides": [] },
+      "options": { "legend": { "displayMode": "table", "placement": "right",
+        "calcs": ["mean", "max"] }, "tooltip": { "mode": "multi", "sort": "desc" } },
+      "targets": [ { "refId": "A", "legendFormat": "{{name}}",
+        "expr": "sum by (name) (rate(container_cpu_usage_seconds_total{name=~\".+\"}[5m]))" } ]
+    },
+    {
+      "id": 6,
+      "type": "timeseries",
+      "title": "Container memory (working set)",
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 4 },
+      "datasource": { "type": "prometheus", "uid": "vpa-prometheus" },
+      "fieldConfig": { "defaults": { "unit": "bytes",
+        "custom": { "drawStyle": "line", "fillOpacity": 8, "showPoints": "never" } }, "overrides": [] },
+      "options": { "legend": { "displayMode": "table", "placement": "right",
+        "calcs": ["mean", "max"] }, "tooltip": { "mode": "multi", "sort": "desc" } },
+      "targets": [ { "refId": "A", "legendFormat": "{{name}}",
+        "expr": "container_memory_working_set_bytes{name=~\".+\"}" } ]
+    },
+    {
+      "id": 7,
+      "type": "timeseries",
+      "title": "CPU throttling ratio (limit pressure)",
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 12 },
+      "datasource": { "type": "prometheus", "uid": "vpa-prometheus" },
+      "fieldConfig": { "defaults": { "unit": "percentunit", "min": 0, "max": 1,
+        "custom": { "drawStyle": "line", "fillOpacity": 8, "showPoints": "never" } }, "overrides": [] },
+      "options": { "legend": { "displayMode": "table", "placement": "right",
+        "calcs": ["mean", "max"] }, "tooltip": { "mode": "multi", "sort": "desc" } },
+      "targets": [ { "refId": "A", "legendFormat": "{{name}}",
+        "expr": "sum by (name) (rate(container_cpu_cfs_throttled_periods_total{name=~\".+\"}[5m])) / clamp_min(sum by (name) (rate(container_cpu_cfs_periods_total{name=~\".+\"}[5m])), 1)" } ]
+    },
+    {
+      "id": 8,
+      "type": "timeseries",
+      "title": "Container network (RX + / TX -)",
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 12 },
+      "datasource": { "type": "prometheus", "uid": "vpa-prometheus" },
+      "fieldConfig": { "defaults": { "unit": "Bps",
+        "custom": { "drawStyle": "line", "fillOpacity": 8, "showPoints": "never" } }, "overrides": [] },
+      "options": { "legend": { "displayMode": "table", "placement": "right",
+        "calcs": ["mean"] }, "tooltip": { "mode": "multi", "sort": "desc" } },
+      "targets": [
+        { "refId": "A", "legendFormat": "{{name}} rx",
+          "expr": "sum by (name) (rate(container_network_receive_bytes_total{name=~\".+\"}[5m]))" },
+        { "refId": "B", "legendFormat": "{{name}} tx",
+          "expr": "-sum by (name) (rate(container_network_transmit_bytes_total{name=~\".+\"}[5m]))" }
+      ]
+    }
+  ]
+}

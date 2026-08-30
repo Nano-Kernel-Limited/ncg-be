@@ -1,0 +1,52 @@
+# Observability stack — tracing + Service Performance Monitoring, using Jaeger v2
+# (the OTel-Collector-based Jaeger; the standalone otel-collector image won't exec
+# on this host, Jaeger does, and v2 has spanmetrics built in).
+#
+# Run it STANDALONE from THIS directory, after the app stack is up:
+#   docker compose up -d                    # (from repo root — app services)
+#   cd observability && docker compose -f docker-compose.jaeger.yml up -d
+#
+# It attaches to the app's `microservice-network` (external), so services reach
+# http://jaeger:4317 (set in .env). UI: http://localhost:16686
+#
+# Topology (one Jaeger binary does ingest + trace store + spanmetrics + UI):
+#   services ──OTLP──▶ jaeger ──traces──▶ memory store         (Search / System Architecture)
+#                             └─spanmetrics─▶ :8889 ─▶ prometheus ─▶ jaeger Monitor tab
+#
+# Paths are relative to this file's directory; :z relabels config mounts for SELinux.
+
+services:
+  jaeger:
+    image: jaegertracing/jaeger:2.2.0
+    restart: unless-stopped
+    command: ["--config", "/etc/jaeger/config.yaml"]
+    volumes:
+      - ./jaeger-v2-config.yaml:/etc/jaeger/config.yaml:ro,z
+    ports:
+      - "16686:16686"   # Jaeger UI
+      - "4317:4317"     # OTLP gRPC (services send here)
+      - "4318:4318"     # OTLP HTTP
+    networks:
+      - microservice-network
+
+  prometheus:
+    image: prom/prometheus:v2.55.0
+    restart: unless-stopped
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.retention.time=15d
+    volumes:
+      - ./prometheus.yml:/etc/prometheus/prometheus.yml:ro,z
+      - prometheus_data:/prometheus
+    ports:
+      - "9090:9090"     # Prometheus UI (optional)
+    networks:
+      - microservice-network
+
+networks:
+  microservice-network:
+    external: true
+    name: microservice-network
+
+volumes:
+  prometheus_data:

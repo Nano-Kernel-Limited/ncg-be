@@ -1,0 +1,163 @@
+# The national data centre, in miniature.
+#
+# Eleven infrastructure containers and six roles off one image. Everything media
+# scales with sessions or classrooms; everything Django scales with staff — which
+# is why they are separated here and nowhere else.
+
+x-ncg: &ncg
+  build:
+    context: .
+    dockerfile: Dockerfile
+  image: ncg-control-plane:latest
+  env_file: .env
+  depends_on:
+    - db
+    - redis
+  networks: [ncg]
+
+services:
+  # ---------------------------------------------------------------- stateful
+  db:
+    build: ./db
+    environment:
+      POSTGRES_USER: ncg
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB: postgres
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./init-db.sh:/docker-entrypoint-initdb.d/init-db.sh
+    ports: ["5432:5432"]
+    networks: [ncg]
+
+  redis:
+    image: redis:7-alpine
+    command: redis-server --appendonly yes
+    networks: [ncg]
+    ports:
+      - "6379:6379"
+
+  minio:
+    image: minio/minio
+    command: server /data --console-address ":9001"
+    environment:
+      MINIO_ROOT_USER: minioadmin
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD}
+    volumes: [minio_data:/data]
+    ports: ["9000:9000", "9001:9001"]
+    networks: [ncg]
+
+  clickhouse:
+    image: clickhouse/clickhouse-server:24-alpine
+    environment:
+      CLICKHOUSE_DB: ncg
+    ports:
+      - "8123:8123"  # HTTP
+    # Host networking, like egress and livekit-ingest below — its Postgresql
+    # dictionaries dial the replica at 127.0.0.1:5432 (the same address
+    # Django itself uses), and that address only means "this host" from
+    # inside a host-networked container, not from the `ncg` bridge network.
+    # Derived and rebuildable. A ClickHouse failure is a reporting outage and
+    # never a data-loss event, so this volume is not backed up in production.
+    volumes: [clickhouse_data:/var/lib/clickhouse]
+    network_mode: host
+
+  # ------------------------------------------------------------------- roles
+  web:
+    <<: *ncg
+    environment: {ROLE: web}
+    ports: ["8000:8000"]
+
+  media:
+    <<: *ncg
+    environment: {ROLE: media}
+    ports: ["8004:8000"]
+
+  worker-detect:
+    <<: *ncg
+    environment: {ROLE: worker-detect, DETECT_CONCURRENCY: 8}
+    # The only core-hungry role in the system.
+    deploy:
+      resources:
+        limits: {cpus: "8"}
+
+  worker-outbox:
+    <<: *ncg
+    environment: {ROLE: worker-outbox}
+
+  beat:
+    <<: *ncg
+    environment: {ROLE: beat}
+
+  # Phase 2 rehearsal. In production this container runs in a state data centre
+  # against the local MinIO, and still writes its rows to the national primary.
+  edge-capture:
+    <<: *ncg
+    environment: {ROLE: edge-capture}
+    ports: ["8005:8000"]
+    profiles: [edge]
+
+  # ------------------------------------------------------------- media plane
+  # Not Django. Separate because each scales or fails differently — the
+  # packager on session count, the cache on classroom count, the SFUs on
+  # publishers and raised hands respectively.
+  # `--dev` on its own has no Redis and no egress dispatch — fine for the
+  # raised-hand/stage-room path alone, not for recording, which needs a real
+  # config so egress workers can register against the same Redis and the
+  # server can tell this control plane when a room's lifecycle events fire.
+  # livekit-stage was folded into this one instance in Phase 1 (see
+  # config/dev.yml's media_plane — both URLs point here); there is no
+  # separate stage-room SFU to configure.
+  livekit-ingest:
+    image: livekit/livekit-server
+    command: --config /etc/livekit.yaml
+    network_mode: host
+    volumes:
+      - ./config/media-plane/livekit.yaml:/etc/livekit.yaml
+    profiles: [media-plane]
+
+  egress:
+    image: livekit/egress
+    # Host networking so it can reach the same 127.0.0.1:6379 (Redis) and
+    # 127.0.0.1:9000 (MinIO) this control plane uses — no bind mount to a
+    # shared filesystem needed. Recordings go straight from egress to the
+    # bucket over S3 (see ncg.media.start_room_recording); this container
+    # never touches a shared directory or hands a file back to Django.
+    network_mode: host
+    environment:
+      EGRESS_CONFIG_FILE: /etc/egress.yaml
+    volumes:
+      - ./config/media-plane/egress.yaml:/etc/egress.yaml
+    profiles: [media-plane]
+
+  packager:
+    image: alpine:3.20
+    command: ["sh", "-c", "echo 'CMAF repackage only — never decodes a frame'; sleep infinity"]
+    networks: [ncg]
+    profiles: [media-plane]
+
+  segment-cache:
+    image: nginx:alpine
+    # The one component that scales with CLASSROOMS rather than sessions, and
+    # the one that moves to a state data centre first.
+    ports: ["8080:80"]
+    networks: [ncg]
+    profiles: [media-plane]
+
+  caddy:
+    image: caddy:2-alpine
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile
+      - caddy_data:/data
+    ports: ["80:80", "443:443"]
+    network_mode: host
+    profiles: [proxy]
+
+networks:
+  ncg:
+    name: ncg-network
+
+volumes:
+  postgres_data:
+  minio_data:
+  clickhouse_data:
+  caddy_data:

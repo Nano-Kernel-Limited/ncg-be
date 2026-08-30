@@ -1,0 +1,71 @@
+global:
+  infrastructure:
+    db_host: db
+    redis_host: db
+    redis_port: 6379
+  allowed_hosts: ["*"]
+  csrf_trusted_origins:
+    - 'https://ncg-preprod.internal'
+  cors_allowed_origins:
+    - https://fe.ncg-preprod.internal
+    - http://fe.ncg-preprod.internal
+
+ncg:
+  redis_db: 0
+  cache_disabled: false
+
+  database:
+    ENGINE: django.db.backends.postgresql
+    NAME: ncg_preprod
+    USER: ncg
+    PASSWORD: ${POSTGRES_PASSWORD}
+    PORT: 5432
+
+  # Co-located in Phase 1. Every dashboard read is routed here from day one so
+  # that moving it to a state data centre is a config change, not a hunt for
+  # queries that were quietly on the primary.
+  replica_database:
+    ENGINE: django.db.backends.postgresql
+    NAME: ncg_preprod
+    USER: ncg_readonly
+    PASSWORD: ${POSTGRES_PASSWORD}
+    PORT: 5432
+
+  telemetry_database:
+    ENGINE: django.db.backends.postgresql
+    NAME: ncg_telemetry
+    USER: ncg
+    PASSWORD: ${POSTGRES_PASSWORD}
+    PORT: 5432
+
+  clickhouse:
+    host: db
+    port: 8123
+    database: ncg
+
+  jwt:
+    secret: ${JWT_SECRET}
+    algorithm: HS256
+    expiration_hours: 12
+
+  media_plane:
+    livekit_ingest_url: wss://ingest.ncg-preprod.internal
+    livekit_stage_url: wss://stage.ncg-preprod.internal
+    livekit_api_key: ${LIVEKIT_API_KEY}
+    livekit_api_secret: ${LIVEKIT_API_SECRET}
+
+  object_storage:
+    endpoint_url: http://db:9000
+    access_key_id: minioadmin
+    secret_access_key: ${MINIO_ROOT_PASSWORD}
+    use_ssl: false
+    buckets:
+      national: ncg-stills-national
+      state: ncg-stills-state
+
+  # OPEN — blocking. With no geographic containment, retention length is the
+  # PRIMARY privacy control rather than one of several. 30 is a placeholder
+  # pending the DPIA; it is not a recommendation.
+  capture_retention_days: 30
+  capture_nonce_ttl_seconds: 120
+  default_storage_region: national

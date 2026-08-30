@@ -1,0 +1,71 @@
+# The module boundaries, enforced in CI.
+#
+# This file is the reason a single Django project is not a big ball of mud. The
+# boundaries a service split would have bought are all here; what is not here is
+# a network hop in the middle of an authorisation decision.
+#
+#   make lint-imports
+#
+# Siblings on one line are INDEPENDENT — they may not import each other. That is
+# why most tiers are listed separately: `capture` genuinely needs `scheduling`,
+# and pretending otherwise would only produce a rule nobody could keep.
+
+[importlinter]
+root_package = ncg
+
+[importlinter:contract:layers]
+name = NCG layering — imports flow downward only
+type = layers
+layers =
+    ncg.api | ncg.deviceapi | ncg.adminsite | ncg.ops
+    ncg.insights | ncg.monitoring
+    ncg.detection
+    ncg.capture
+    ncg.media
+    ncg.devices
+    ncg.scheduling
+    ncg.routing
+    ncg.classrooms
+    ncg.access
+    ncg.staff
+    ncg.identity
+    ncg.org
+    ncg.audit | ncg.outbox
+    ncg.common
+
+[importlinter:contract:analytics-is-terminal]
+name = Nothing depends on analytics
+type = forbidden
+source_modules =
+    ncg.org
+    ncg.identity
+    ncg.access
+    ncg.classrooms
+    ncg.devices
+    ncg.routing
+    ncg.scheduling
+    ncg.capture
+    ncg.media
+forbidden_modules =
+    ncg.insights
+    ncg.monitoring
+# Invariant 2: no authorisation decision reads ClickHouse.
+# Invariant 3: nothing writes back to Postgres from an analytics query.
+
+[importlinter:contract:no-clickhouse-in-the-hot-path]
+name = ClickHouse is never reachable from an authorisation decision
+type = forbidden
+source_modules =
+    ncg.access
+    ncg.org
+forbidden_modules =
+    ncg.insights.clickhouse
+
+[importlinter:contract:edge-makes-no-decisions]
+name = The edge URL set never reaches an authorisation decision
+type = forbidden
+source_modules =
+    ncg.deviceapi.capture_urls
+forbidden_modules =
+    ncg.access
+    ncg.api

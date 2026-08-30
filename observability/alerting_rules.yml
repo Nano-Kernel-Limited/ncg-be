@@ -1,0 +1,244 @@
+# Circuit Breaker Alerting Rules for Prometheus
+# These rules provide comprehensive monitoring and alerting for circuit breaker health
+
+groups:
+  - name: circuit_breaker_alerts
+    rules:
+    
+    # Critical: Circuit Breaker Open
+    - alert: CircuitBreakerOpen
+      expr: circuit_breaker_state{state="open"} == 1
+      for: 1m
+      labels:
+        severity: critical
+        component: circuit_breaker
+      annotations:
+        summary: "Circuit breaker is open for {{ $labels.target_service }}"
+        description: |
+          Circuit breaker for service {{ $labels.service }} is open for target service {{ $labels.target_service }}.
+          This indicates that the target service is experiencing issues and requests are being blocked.
+          
+          Current state: Open
+          Service: {{ $labels.service }}
+          Target Service: {{ $labels.target_service }}
+          Alert duration: 1 minute
+          
+          Action required: Investigate the target service health and resolve underlying issues.
+
+    # Critical: High Failure Rate
+    - alert: CircuitBreakerHighFailureRate
+      expr: |
+        (
+          rate(circuit_breaker_failures_total[5m]) / 
+          rate(circuit_breaker_requests_total[5m])
+        ) > 0.5
+      for: 2m
+      labels:
+        severity: critical
+        component: circuit_breaker
+      annotations:
+        summary: "High failure rate detected for {{ $labels.target_service }}"
+        description: |
+          Circuit breaker for service {{ $labels.service }} is experiencing a high failure rate.
+          
+          Failure rate: {{ $value | humanizePercentage }}
+          Service: {{ $labels.service }}
+          Target Service: {{ $labels.target_service }}
+          Time window: 5 minutes
+          Alert duration: 2 minutes
+          
+          Action required: Investigate service performance and error patterns.
+
+    # Warning: Circuit Breaker Half-Open
+    - alert: CircuitBreakerHalfOpen
+      expr: circuit_breaker_state{state="half_open"} == 2
+      for: 30s
+      labels:
+        severity: warning
+        component: circuit_breaker
+      annotations:
+        summary: "Circuit breaker testing recovery for {{ $labels.target_service }}"
+        description: |
+          Circuit breaker for service {{ $labels.service }} is in half-open state for target service {{ $labels.target_service }}.
+          This indicates the circuit breaker is testing if the service has recovered.
+          
+          Current state: Half-Open
+          Service: {{ $labels.service }}
+          Target Service: {{ $labels.target_service }}
+          Alert duration: 30 seconds
+          
+          Note: This is a normal recovery process. Monitor for successful requests.
+
+    # Warning: Service Degradation
+    - alert: CircuitBreakerServiceDegradation
+      expr: |
+        (
+          sum by (service, target_service) (circuit_breaker_state{state="half_open"}) > 0
+        ) and (
+          sum by (service, target_service) (circuit_breaker_state{state="open"}) == 0
+        )
+      for: 5m
+      labels:
+        severity: warning
+        component: circuit_breaker
+      annotations:
+        summary: "Service degradation detected for {{ $labels.target_service }}"
+        description: |
+          Circuit breaker for service {{ $labels.service }} is in half-open state for target service {{ $labels.target_service }}.
+          This indicates potential service degradation or intermittent issues.
+          
+          Current state: Half-Open (Testing Recovery)
+          Service: {{ $labels.service }}
+          Target Service: {{ $labels.target_service }}
+          Alert duration: 5 minutes
+          
+          Action required: Monitor service health and investigate potential issues.
+
+    # Critical: Multiple Circuit Breakers Open
+    - alert: MultipleCircuitBreakersOpen
+      expr: |
+        count by (service) (
+          circuit_breaker_state{state="open"} == 1
+        ) > 2
+      for: 1m
+      labels:
+        severity: critical
+        component: circuit_breaker
+      annotations:
+        summary: "Multiple circuit breakers open for {{ $labels.service }}"
+        description: |
+          Multiple circuit breakers are open for service {{ $labels.service }}.
+          This indicates widespread service connectivity issues.
+          
+          Number of open circuit breakers: {{ $value }}
+          Service: {{ $labels.service }}
+          Alert duration: 1 minute
+          
+          Action required: Immediate investigation of service dependencies and network connectivity.
+
+    # Warning: High Recovery Time
+    - alert: CircuitBreakerHighRecoveryTime
+      expr: circuit_breaker_recovery_time_seconds > 300
+      for: 5m
+      labels:
+        severity: warning
+        component: circuit_breaker
+      annotations:
+        summary: "Extended recovery time for {{ $labels.target_service }}"
+        description: |
+          Circuit breaker for service {{ $labels.service }} has been in recovery state for an extended period.
+          
+          Recovery time remaining: {{ $value }} seconds
+          Service: {{ $labels.service }}
+          Target Service: {{ $labels.target_service }}
+          Alert duration: 5 minutes
+          
+          Action required: Investigate why the target service is not recovering.
+
+    # Info: Circuit Breaker Reset
+    - alert: CircuitBreakerReset
+      expr: |
+        changes(circuit_breaker_state{state="closed"}[5m]) > 0
+      for: 0m
+      labels:
+        severity: info
+        component: circuit_breaker
+      annotations:
+        summary: "Circuit breaker reset for {{ $labels.target_service }}"
+        description: |
+          Circuit breaker for service {{ $labels.service }} has reset to closed state for target service {{ $labels.target_service }}.
+          
+          Previous state: Open/Half-Open
+          Current state: Closed
+          Service: {{ $labels.service }}
+          Target Service: {{ $labels.target_service }}
+          
+          Note: Service has recovered and is accepting requests again.
+
+  - name: circuit_breaker_performance
+    rules:
+    
+    # Warning: High Response Time
+    - alert: CircuitBreakerHighResponseTime
+      expr: histogram_quantile(0.95, rate(circuit_breaker_response_time_seconds_bucket[5m])) > 2.0
+      for: 3m
+      labels:
+        severity: warning
+        component: circuit_breaker
+      annotations:
+        summary: "High response time for {{ $labels.target_service }}"
+        description: |
+          Circuit breaker for service {{ $labels.service }} is experiencing high response times.
+          
+          95th percentile response time: {{ $value }} seconds
+          Service: {{ $labels.service }}
+          Target Service: {{ $labels.target_service }}
+          Alert duration: 3 minutes
+          Time window: 5 minutes
+          
+          Action required: Investigate service performance and potential bottlenecks.
+
+    # Critical: No Successful Requests
+    - alert: CircuitBreakerNoSuccessfulRequests
+      expr: |
+        (
+          rate(circuit_breaker_requests_total{result="success"}[10m]) == 0
+        ) and (
+          rate(circuit_breaker_requests_total[10m]) > 0
+        )
+      for: 5m
+      labels:
+        severity: critical
+        component: circuit_breaker
+      annotations:
+        summary: "No successful requests for {{ $labels.target_service }}"
+        description: |
+          Circuit breaker for service {{ $labels.service }} has not had any successful requests in the last 10 minutes.
+          
+          Service: {{ $labels.service }}
+          Target Service: {{ $labels.target_service }}
+          Alert duration: 5 minutes
+          Time window: 10 minutes
+          
+          Action required: Immediate investigation of service connectivity and functionality.
+
+  - name: circuit_breaker_operational
+    rules:
+    
+    # Warning: High Failure Count
+    - alert: CircuitBreakerHighFailureCount
+      expr: circuit_breaker_failure_count > 10
+      for: 2m
+      labels:
+        severity: warning
+        component: circuit_breaker
+      annotations:
+        summary: "High failure count for {{ $labels.target_service }}"
+        description: |
+          Circuit breaker for service {{ $labels.service }} has accumulated a high number of failures.
+          
+          Current failure count: {{ $value }}
+          Service: {{ $labels.service }}
+          Target Service: {{ $labels.target_service }}
+          Alert duration: 2 minutes
+          
+          Action required: Monitor failure patterns and investigate root cause.
+
+    # Info: Circuit Breaker Activity
+    - alert: CircuitBreakerActivity
+      expr: |
+        increase(circuit_breaker_requests_total[1h]) > 1000
+      for: 0m
+      labels:
+        severity: info
+        component: circuit_breaker
+      annotations:
+        summary: "High circuit breaker activity for {{ $labels.target_service }}"
+        description: |
+          Circuit breaker for service {{ $labels.service }} has processed a high volume of requests.
+          
+          Request volume (1 hour): {{ $value }}
+          Service: {{ $labels.service }}
+          Target Service: {{ $labels.target_service }}
+          
+          Note: High activity detected. Monitor for any performance issues.
